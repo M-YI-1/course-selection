@@ -1,0 +1,17 @@
+# ---- IDE / 本地配置 ----
+.idea/
+*.iml
+.vscode/
+
+# ---- 编译产物 ----
+out/
+target/
+*.class
+
+# ---- 原子写临时文件（TextFiles 写 courses.txt.tmp / students.txt.tmp）----
+*.tmp
+
+# ---- 系统缓存 ----
+.DS_Store
+Thumbs.db
+desktop.ini
