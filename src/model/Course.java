@@ -48,7 +48,7 @@ public class Course {
 
     public void resetEnrolled() { enrolled = 0; }
 
-    public String toFileline () {
+    public String toFileLine () {
         return String.join("," , code ,name,
                 String.format(Locale.ROOT,"%.1f" ,credit),
                 slot.toString(),
