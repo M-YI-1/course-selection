@@ -5,6 +5,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 import model.Course;
 import model.Student;
@@ -14,98 +16,53 @@ public class Storage {
     private static final Path COURSES = Path.of("courses.txt");
     private static final Path STUDENTS = Path.of("students.txt");
 
-    public List<Course> loadcourses () {
-        if(Files.notExists(COURSES)){
-            System.out.println("[提示] 未找到 courses.txt，使用预置 20 门课程");
-            return PresetData.courses();
-        }
-//为什么你是没有new
-        List <String> lines;
-        try {
-            lines = TextFiles.readLines(COURSES);
-        }catch(UncheckedIOException e) {
-            System.out.println("[警告] 读取 courses.txt 失败，改用预置课程：" + e.getCause().getMessage());
-            return PresetData.courses();
-        }
-//为什么你new了
-        List<Course> list = new ArrayList<> ();
-
-        //你又是干什么的，怎么不用增强for了
-        for (int i = 0 ; i < lines.size() ; i++){
-
-            String line = lines.get(i);
-
-            if(line.isBlank()) {
-                continue ;
-            }
-            int lineNo = i + 1;
-
-            try {
-                list.add(Course.fromFileLine(line));
-            }catch (RuntimeException e){
-                System.out.println("[警告] courses.txt 第 " + lineNo + " 行格式错误，已跳过：" + line);
-            }
-
-
-        }
-
-        if(list.isEmpty()) {
-            System.out.println("[提示] courses.txt 无有效记录，使用预置 20 门课程");
-            return PresetData.courses();
-        }
-
-        return list;
+    public List<Course> loadCourses() {
+        return load(COURSES, Course::fromFileLine, PresetData::courses, "20 门课程");
     }
 
     public List<Student> loadStudents() {
+        return load(STUDENTS, Student::fromFileLine, PresetData::students, "50 名学生");
+    }
 
-        if (Files.notExists(STUDENTS)) {
-            System.out.println("[提示] 未找到 students.txt，使用预置 50 名学生");
-            return PresetData.students();
+    public void save(List<Course> courses, List<Student> students) {
+        TextFiles.writeLines(COURSES, courses.stream().map(Course::toFileLine).toList());
+        TextFiles.writeLines(STUDENTS, students.stream().map(Student::toFileLine).toList());
+    }
+
+    private <T> List<T> load(Path path, Function<String, T> parseLine,
+                             Supplier<List<T>> presets, String presetDescription) {
+        if (Files.notExists(path)) {
+            System.out.println("[提示] 未找到 " + path + "，使用预置 " + presetDescription);
+            return presets.get();
         }
 
         List<String> lines;
         try {
-            lines = TextFiles.readLines(STUDENTS);
+            lines = TextFiles.readLines(path);
         } catch (UncheckedIOException e) {
-            System.out.println("[警告] 读取 students.txt 失败，改用预置学生：" + e.getCause().getMessage());
-            return PresetData.students();
+            System.out.println("[警告] 读取 " + path + " 失败，使用预置 "
+                    + presetDescription + "：" + e.getCause().getMessage());
+            return presets.get();
         }
 
-        List<Student> list = new ArrayList<>();
-        for (int i = 0; i < lines.size(); i++) {
-            String line = lines.get(i);
+        List<T> records = new ArrayList<>();
+        for (int index = 0; index < lines.size(); index++) {
+            String line = lines.get(index);
             if (line.isBlank()) {
                 continue;
             }
-            int lineNo = i + 1;
             try {
-                list.add(Student.fromFileLine(line));
-            } catch (RuntimeException e) {
-                System.out.println("[警告] students.txt 第 " + lineNo + " 行格式错误，已跳过：" + line);
+                records.add(parseLine.apply(line));
+            } catch (IllegalArgumentException e) {
+                System.out.println("[警告] " + path + " 第 " + (index + 1)
+                        + " 行格式错误，已跳过：" + line);
             }
         }
 
-        if (list.isEmpty()) {
-            System.out.println("[提示] students.txt 无有效记录，使用预置 50 名学生");
-            return PresetData.students();
+        if (records.isEmpty()) {
+            System.out.println("[提示] " + path + " 无有效记录，使用预置 " + presetDescription);
+            return presets.get();
         }
-        return list;
-    }
-
-    public void saveCourses (List <Course> courses) {
-        List <String> lines = new ArrayList<> (courses.size());
-        for (Course c : courses) {
-            lines.add(c.toFileLine());
-        }
-        TextFiles.writeLines(COURSES, lines);
-    }
-
-    public void saveStudents(List<Student> students) {
-        List<String> lines = new ArrayList<>(students.size());
-        for (Student s : students) {
-            lines.add(s.toFileLine());
-        }
-        TextFiles.writeLines(STUDENTS, lines);
+        return records;
     }
 }
