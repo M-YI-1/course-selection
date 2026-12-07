@@ -4,15 +4,12 @@
 
 模拟高校学期选课：学号登录、课程浏览、选课、退课、个人课表查询；数据落盘，重启后可恢复。
 
-> 本文档目前是**骨架**。标了 `TODO` 的段落由你自己补，第 6 天（README + 演示彩排）完成。
-
----
-
 ## 1. 项目简介
 
 - 纯 Java 控制台程序，无第三方依赖，无 Maven / Gradle，`javac` 直接编译运行。
-- 数据保存在项目根目录的 `courses.txt` 与 `students.txt`，纯文本、UTF-8、逗号分隔。
+- 数据保存在运行时工作目录下的 `courses.txt` 与 `students.txt`，纯文本、UTF-8、逗号分隔。
 - 预置 20 门课程、50 名学生；首次运行无需任何手工准备。
+- 附带 `SelfCheck` 自检类：在内存中验证预置数据规格、落盘格式与选退课规则，共 39 项断言，不读写数据文件。
 
 ## 2. 功能清单
 
@@ -22,37 +19,41 @@
 | 浏览课程 | 按学分降序、同学分按课程编号升序 |
 | 选课 | 依次校验「容量未满 → 未重复选课 → 无时间冲突」，三项全过才改数据 |
 | 退课 | 仅允许退选本人已选课程，成功后课程人数 −1 |
-| 个人课表 | 按周一至周日分组，同一天按开始节次升序 |
-| 持久化 | 启动读取、退出保存；文件缺失用预置数据；坏行跳过并提示 |
+| 个人课表 | 按周一至周日分组，同一天按开始节次升序；无课日期标注「无课程」 |
+| 持久化 | 启动读取；每次选课、退课成功后立即保存，退出时再兜底保存一次 |
+
+文件缺失时使用预置数据；格式错误的行提示行号后跳过，不影响其余记录。
 
 **时间冲突规则**：格式统一为 `周X第X-X节`，节次范围 1–8；同星期且节次**闭区间**有交集即冲突（周一第 3–4 节与周一第 4–5 节冲突）。
 
 ## 3. 架构与类职责
 
-四层 + 一个装配入口，依赖方向单向：`Main → { view, service, repository } → model`，`view → util`。
+`Main` 组装各层。视图调用业务层，视图和持久化层分别使用输入和文件工具，课程与学生模型由业务层和持久化层共用。
 
 | 层 | 类 | 职责 |
 | --- | --- | --- |
-| 装配 | `Main` | 只做装配、主循环、最外层兜底；不含业务逻辑 |
+| 装配 | `Main` | 装配各层，处理退出并保存数据 |
 | model | `Weekday` | 星期枚举，自带中文标签与 `parse` |
 | model | `TimeSlot` | 星期 + 起止节次，不可变值对象，`overlaps` 判定闭区间相交 |
 | model | `Course` | 课程数据，构造器校验编号/学分/容量，`enrolled` 为派生数据 |
 | model | `Student` | 学号 + 选中的课程编号集合（只存编号，不存 `Course` 对象） |
 | service | `CourseService` | 全部业务校验：登录、浏览排序、选课三校验、退课、课表、启动重算人数 |
 | service | `BizException` | 业务拒绝异常，继承 `RuntimeException`，由视图层统一捕获 |
-| repository | `CourseRepository` | `courses.txt` 读写 |
-| repository | `StudentRepository` | `students.txt` 读写 |
+| repository | `Storage` | 读取、解析并写回课程与学生文件 |
 | repository | `PresetData` | 20 门课程 + 50 名学生的预置数据（文件缺失时回退用） |
 | view | `ConsoleView` | 菜单、输入提示、表格输出；只调 service，不改数据 |
 | util | `InputUtil` | 读整行 → `trim` → 解析 → 失败重试的统一输入口 |
 | util | `InputClosedException` | 输入流结束（管道/重定向）时抛出，交给 `Main` 保存退出 |
-| util | `TextFiles` | 原子写：先写 `.tmp` 再 `Files.move(REPLACE_EXISTING)` |
+| util | `TextFiles` | 读写 UTF-8 文本，先写临时文件，再替换目标文件 |
+| 自检 | `SelfCheck` | 开发期自动验收：满员、重复、冲突、大小写、坏行等 39 项断言 |
 
 **三条不变量**（任何时刻都成立）：
 
 1. 一个学生同一门课只出现一次；同一学生的课之间不能有时间重叠。
 2. `Course.enrolled` = 选中该课的学生人数，是派生数据；启动时按 `students.txt` 重算。
 3. 课程编号全链路统一大写。
+
+**依赖方向**：`Main → { view, service, repository } → model`，`view → util`。业务层不引用任何文件类，持久化通过构造器传入的 `Runnable` 完成，由 `Main` 注入实际实现。业务层负责选课规则和启动期间的数据警告，菜单与交互提示由视图层负责。
 
 ## 4. 目录结构
 
@@ -64,6 +65,7 @@ course-selection/
 ├── students.txt             # 运行时生成
 └── src/
     ├── Main.java
+    ├── SelfCheck.java
     ├── model/
     │   ├── Weekday.java
     │   ├── TimeSlot.java
@@ -73,8 +75,7 @@ course-selection/
     │   ├── CourseService.java
     │   └── BizException.java
     ├── repository/
-    │   ├── CourseRepository.java
-    │   ├── StudentRepository.java
+    │   ├── Storage.java
     │   └── PresetData.java
     ├── view/
     │   └── ConsoleView.java
@@ -84,58 +85,110 @@ course-selection/
         └── TextFiles.java
 ```
 
-**包约定**：`src/model`、`src/service`、`src/repository`、`src/view`、`src/util` 各自声明同名 `package`；`Main` 留在默认包，用 `import model.Course;` 引入下游类。
-
-> 依赖方向靠人守：Java 编译器**不会**阻止 `model` 反过来 `import service.*`，所以「model 不依赖任何人、service 不碰 System.out」是纪律而不是语法强制。答辩时说得清这一点，比说「编译器会管」更站得住。
+**包约定**：`src/model`、`src/service`、`src/repository`、`src/view`、`src/util` 各自声明同名 `package`；`Main` 与 `SelfCheck` 留在默认包。
 
 ## 5. 运行步骤
 
-**环境**：JDK 17 或 21（本地已验证 `java 21.0.12.1`）。不引入 Maven / JUnit。
+**环境**：JDK 17 或 21（本地验证于 `java 21.0.12.1`）。不引入 Maven / JUnit。
 
 在 `course-selection/` 目录下执行：
 
 ```powershell
-# 编译到 out/，-sourcepath 让 javac 自动带上被引用的类
-javac -encoding UTF-8 -d out -sourcepath src src\Main.java
+# 编译主程序与自检类；-sourcepath 让 javac 自动带上被引用的类
+javac -encoding UTF-8 -d out -sourcepath src src\Main.java src\SelfCheck.java
 
-# 运行
+# 运行主程序
 java -cp out Main
 ```
 
-也可以改用 IDEA 打开本目录、把 `src` 标为 Sources Root 后直接运行 `Main`。
+也可以改用 IDEA 打开本目录，把 `src` 标为 Sources Root 后直接运行 `Main`。
 
-**注意（Windows 上真实踩过的坑）**：
+**边界自检（可选）**：
 
-- `-encoding UTF-8` 不能省，否则源码里的中文提示语会乱码。
-- 用 Windows PowerShell 5.1 的 `Set-Content -Encoding utf8` 改 `.java` 文件会写入 **BOM**，`javac` 报「非法字符 `\ufeff`」。改源码请用 IDEA 或 VS Code（UTF-8 无 BOM）。
-- 程序按相对路径读写数据文件，**必须在 `course-selection/` 目录下运行**，否则会在别的目录生成 txt。
-- 把输出重定向到文件时（`java -cp out Main > log.txt`），JVM 按控制台代码页（本机 CP936/GBK）写字节，用 UTF-8 编辑器打开会乱码。要么按 GBK 打开，要么加 `-Dstdout.encoding=UTF-8`（已实测有效）。
+```powershell
+java -cp out SelfCheck
+```
 
-> 当前 `Main` 还是 Day 1 的**临时自检入口**（验证 `Weekday` / `TimeSlot`），接上 `ConsoleView` 后会被真正的装配入口替换。所以现在跑 `Main` 看到的是 27 条 PASS，不是选课菜单。
+预期输出 `======== 结果：PASS 39 / FAIL 0 ========`。自检只在内存中运行，不会创建或修改 `courses.txt` / `students.txt`。
+
+**注意事项**：
+
+- `-encoding UTF-8` 不能省，否则源码中的中文提示会乱码。
+- 用 Windows PowerShell 5.1 的 `Set-Content -Encoding utf8` 修改 `.java` 文件会写入 BOM，`javac` 报「非法字符 `\ufeff`」。改源码请用 IDEA 或 VS Code（UTF-8 无 BOM）。
+- 数据文件按**运行时工作目录**读写：想继续使用已有数据，就要在数据文件所在目录启动程序，否则会在别处生成新文件。使用 IDEA 时同样由运行配置里的工作目录决定。
+- 将输出重定向到文件时（`java -cp out Main > log.txt`），JVM 按控制台代码页（本机 CP936/GBK）写字节，用 UTF-8 编辑器打开会乱码。要么按 GBK 打开，要么加 `-Dstdout.encoding=UTF-8`。
 
 ## 6. 数据格式
 
 UTF-8、每行一条、逗号分隔、末尾无空行要求。
 
 ```text
-courses.txt   C01,Java程序设计,3.0,周一第1-2节,45,0
-students.txt  2024001,C01,C05
+courses.txt   C01,Java程序设计,1.5,周一第1-2节,35,0
+students.txt  2024001,C06,C04
 ```
 
-- `courses.txt` 字段：`编号,名称,学分,上课时间,最大容量,已选人数`。其中「已选人数」只是上次退出的**快照**，载入时忽略并按学生记录重算。
+- `courses.txt` 字段：`编号,名称,学分,上课时间,最大容量,已选人数`。其中「已选人数」只是上次保存的**快照**，载入时忽略并按学生记录重算。
 - `students.txt` 字段：`学号,课程编号...`，允许只有学号（没选课）。
 - 课程名称不允许含逗号。
+- 重复的课程编号或学号在运行时按第一条记录处理；保存时保留后续重复记录，方便人工核对原始数据。
 
-## 7. 演示脚本
+**容错规则**：
 
-`TODO`：按 7 天计划第 6 天固定下来的 10 步顺序填写，每步一句话解说。演示顺序定下后不要临场改。
+| 情况 | 行为 |
+| --- | --- |
+| 文件不存在 | 使用预置数据（20 门课程 / 50 名学生） |
+| 读取失败 | 提示后使用预置数据 |
+| 个别行格式错误 | 提示行号并跳过该行，其余记录正常载入 |
+| 文件存在但无有效记录 | 使用预置数据 |
 
-## 8. 困难与解决
+> 删除 `students.txt` 等于重置所有选课记录：50 名学生恢复，但所有课程人数重算为 0。这是「学生记录是唯一真相源」的直接结果，不是数据损坏。
 
-`TODO`：写 2–3 个真实卡住的点。例如：中文列宽不对齐、BOM、人数与列表不一致、原子写。要求写清「现象 → 原因 → 怎么改」。
+## 7. 演示流程（约 8 分钟）
 
-## 9. 进度
+演示前先删除 `courses.txt` 和 `students.txt`，从预置数据开始，并确认 `java -cp out Main` 能进入菜单。
 
-| 天 | 完成 | 卡住 |
+按键序列：
+
+```text
+1 → 2024001 → 2 → 3 → C06 → 3 → C06 → 3 → C04 → 3 → C05 → 4 → C04 → 4 → C10 → 5 → 0
+退出后重启：1 → 2024001 → 5 → 0
+```
+
+| 步骤 | 操作 | 说明 |
 | --- | --- | --- |
-| Day 0 骨架 | | |
+| 1 | 启动 | 提示未找到数据文件、改用预置数据，属于正常现象 |
+| 2 | 登录 `2024001` | 无效学号会被拒绝并回到菜单，程序不退出 |
+| 3 | 浏览课程 | 学分降序排列，同学分按课程编号升序 |
+| 4 | 选 `C06`，再选一次 `C06` | 第一次成功；第二次提示已选过，人数不变 |
+| 5 | 选 `C04`，再选 `C05` | 第一次成功；第二次提示时间冲突，并说明是哪两门课 |
+| 6 | 退 `C04`，再退 `C10` | 第一次成功且人数减一；第二次提示未选该课 |
+| 7 | 查看个人课表 | 按周一至周日分组，无课日期标注「无课程」 |
+| 8 | 退出后重启，再查看课表 | 数据完整保留 |
+| 9 | 展示源码 | 分层结构、`overlaps` 的闭区间判断、启动时人数重算 |
+
+如需现场验证边界情况，可在演示后运行 `java -cp out SelfCheck`。
+
+## 8. 问题与处理
+
+**中文表格错位**
+
+- 现象：`printf` 输出的列对不齐，课程名越长，后面几列越往右偏移。
+- 原因：`printf` 的字段宽度按字符数计算，而一个汉字在终端占 2 列却只算 1 个字符。
+- 处理：按显示宽度补齐空格。`charAt(i) > 0x2E80` 视为占 2 列的 CJK 字符，先算出需要补的空格数，再统一格式化输出。
+
+**人数与选课列表可能不一致**
+
+- 现象：手改 `students.txt` 或进程被强制结束后，课程人数与实际选课人数对不上。
+- 原因：如果「已选人数」独立存储，就存在两份真相，任一处写漏都会永久不一致。
+- 处理：把它定义为派生数据。启动时先把所有课程人数清零，再按学生记录重新累加，任何不一致在重启后自愈。
+
+**覆盖写文件可能留下半截内容**
+
+- 现象：写入过程中断电或进程被终止，文件只剩一部分，下次启动解析失败。
+- 处理：先写 `xxx.txt.tmp`，再用 `Files.move(..., REPLACE_EXISTING)` 整体替换。同目录下的重命名是原子的，最坏情况退化为「文件仍是上一次的完整内容」，不会产生坏数据。
+
+## 9. 已知限制
+
+- 未实现学分上限与选课时间窗口。
+- 数据为单文件全量重写，适用于单机单进程场景；多进程并发写不做互斥。
+- 时间冲突只按星期与节次判断，不涉及具体周次、单双周。
