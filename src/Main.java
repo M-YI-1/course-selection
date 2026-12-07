@@ -1,5 +1,6 @@
 import java.util.List;
 import java.util.Scanner;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import model.Course;
 import model.Student;
@@ -14,7 +15,12 @@ public class Main {
         Storage storage = new Storage();
         List<Course> courses = storage.loadCourses();
         List<Student> students = storage.loadStudents();
-        Runnable save = () -> storage.save(courses, students);
+
+        AtomicBoolean changed = new AtomicBoolean(false);
+        Runnable save = () -> {
+            changed.set(true);
+            storage.save(courses, students);
+        };
 
         CourseService service = new CourseService(courses, students, save);
         service.rebuildEnrolled();
@@ -27,10 +33,14 @@ public class Main {
         } catch (RuntimeException e) {
             System.out.println("程序异常退出：" + e.getMessage());
         } finally {
-            try {
-                save.run();
-            } catch (RuntimeException e) {
-                System.out.println("[严重] 保存失败，本次修改可能在退出后丢失：" + e.getMessage());
+            if (!changed.get()) {
+                System.out.println("[提示] 本次运行没有修改数据，未写回数据文件。");
+            } else {
+                try {
+                    storage.save(courses, students);
+                } catch (RuntimeException e) {
+                    System.out.println("[严重] 保存失败，本次修改可能在退出后丢失：" + e.getMessage());
+                }
             }
         }
     }
