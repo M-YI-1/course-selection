@@ -40,12 +40,38 @@ public class CourseService {
         courseByCode.values().forEach(Course::resetEnrolled);
 
         for (Student student : studentById.values()) {
+            List<Course> chosen = new ArrayList<>();
             for (String code : student.courseCodes()) {
                 Course course = courseByCode.get(code);
                 if (course == null) {
                     System.out.println("[警告] 学号 " + student.getId() + " 选了不存在的课程 " + code + "，已忽略");
                 } else {
                     course.addStudent();
+                    chosen.add(course);
+                }
+            }
+            warnConflicts(student, chosen);
+        }
+
+        for (Course course : courseByCode.values()) {
+            if (course.getEnrolled() > course.getCapacity()) {
+                System.out.println("[警告] 课程 " + course.getCode() + "「" + course.getName()
+                        + "」已选 " + course.getEnrolled() + " 人，超过容量 " + course.getCapacity()
+                        + "，请核对数据文件");
+            }
+        }
+    }
+
+    /** 只提示，不改数据：手工改坏的数据保留原样，交由维护者核对。 */
+    private void warnConflicts(Student student, List<Course> chosen) {
+        for (int i = 0; i < chosen.size(); i++) {
+            for (int j = i + 1; j < chosen.size(); j++) {
+                Course a = chosen.get(i);
+                Course b = chosen.get(j);
+                if (a.getSlot().overlaps(b.getSlot())) {
+                    System.out.println("[警告] 学号 " + student.getId() + " 的「" + a.getName() + "」"
+                            + a.getSlot() + " 与「" + b.getName() + "」" + b.getSlot()
+                            + " 时间冲突，请核对数据文件");
                 }
             }
         }
