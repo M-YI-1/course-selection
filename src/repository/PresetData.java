@@ -2,13 +2,13 @@ package repository;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import model.Course;
 import model.Student;
 import model.TimeSlot;
 
-public class PresetData {
-    private static final int COURSE_COUNT = 20;
+public final class PresetData {
     private static final int STUDENT_COUNT = 50;
 
     private static final String[] NAMES = {
@@ -23,28 +23,29 @@ public class PresetData {
             "周三第6-7节", "周四第3-4节", "周五第1-2节", "周五第7-8节"
     };
 
-    private PresetData() { } //禁止new,这只是一个工具类而已。。。。。。。。
+    private PresetData() {
+    }
 
-    public static List<Course> courses () {
-        List<Course> list = new ArrayList<>(COURSE_COUNT);
-        for (int i = 1; i <= COURSE_COUNT; i++) {
-            int step = i % 7;                                  // 0..6，用它拉开学分和容量
-            list.add(new Course(
-                    String.format("C%02d", i),                 // C01 .. C20
-                    NAMES[i - 1],
-                    1.0 + 0.5 * step,                          // 1.0 .. 4.0
-                    TimeSlot.parse(SLOT_TEXTS[(i - 1) % SLOT_TEXTS.length]),
-                    30 + 5 * step));                           // 30 .. 60
+    public static List<Course> courses() {
+        List<Course> courses = new ArrayList<>(NAMES.length);
+        for (int i = 0; i < NAMES.length; i++) {
+            int number = i + 1;
+            int step = number % 7;
+            courses.add(new Course(
+                    String.format(Locale.ROOT, "C%02d", number),
+                    NAMES[i],
+                    1.0 + 0.5 * step,
+                    TimeSlot.parse(SLOT_TEXTS[i % SLOT_TEXTS.length]),
+                    30 + 5 * step));
         }
-        return list;
+        return courses;
     }
 
     public static List<Student> students() {
-        List<Student> list = new ArrayList<>(STUDENT_COUNT);
+        List<Student> students = new ArrayList<>(STUDENT_COUNT);
         for (int i = 1; i <= STUDENT_COUNT; i++) {
-            list.add(new Student(String.format("2024%03d", i)));   // 2024001 .. 2024050
+            students.add(new Student(String.format(Locale.ROOT, "2024%03d", i)));
         }
-        return list;
+        return students;
     }
-
 }
